@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,7 +53,7 @@ fun SystemMonitorWindow(installedApps: List<InstalledApp>) {
     val cpuHistory = remember { mutableStateListOf<Float>().apply { repeat(30) { add(0.15f) } } }
     val ramHistory = remember { mutableStateListOf<Float>().apply { repeat(30) { add(0.4f) } } }
     var currentRamRatio by remember { mutableFloatStateOf(0.4f) }
-    var ramLabel by remember { mutableStateOfText() }
+    var ramLabel by remember { mutableStateOf("") }
 
     val cores = remember { Runtime.getRuntime().availableProcessors() }
     val storageRatio = remember {
@@ -198,9 +199,6 @@ fun SystemMonitorWindow(installedApps: List<InstalledApp>) {
         }
     }
 }
-
-@Composable
-private fun mutableStateOfText() = remember { androidx.compose.runtime.mutableStateOf("") }
 
 @Composable
 private fun SparklineGraph(points: List<Float>, lineColor: Color, gridColor: Color) {
