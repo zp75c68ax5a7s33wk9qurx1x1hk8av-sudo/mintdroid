@@ -417,7 +417,7 @@ fun MintDesktopScreen(
             }
 
             // Cinnamon Start Menu Overlay
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = isMenuOpen,
                 enter = fadeIn(),
                 exit = fadeOut(),
