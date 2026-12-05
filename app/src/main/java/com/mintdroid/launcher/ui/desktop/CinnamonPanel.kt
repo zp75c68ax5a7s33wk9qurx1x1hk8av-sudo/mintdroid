@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,9 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
@@ -71,15 +72,21 @@ enum class TrayPopupType {
     NONE, WIFI, AUDIO, CALENDAR
 }
 
+private val PanelTextLight = Color(0xFFF0F2F0)
+private val PanelTextMuted = Color(0xFFB5BCB5)
+
 @Composable
 fun CinnamonPanel(
     windows: List<AppWindow>,
+    currentWorkspace: Int,
     focusedWindowId: String?,
     isMenuOpen: Boolean,
     systemStatus: SystemStatusState,
     connectState: MintConnectState,
     activePopup: TrayPopupType,
     onToggleMenu: () -> Unit,
+    onSwitchWorkspace: (Int) -> Unit,
+    onShowDesktop: () -> Unit,
     onOpenWindow: (WindowType) -> Unit,
     onWindowTabClick: (AppWindow) -> Unit,
     onSelectPopup: (TrayPopupType) -> Unit,
@@ -99,6 +106,10 @@ fun CinnamonPanel(
             dateText = dateFmt.format(now)
             delay(5000)
         }
+    }
+
+    val workspaceWindows = remember(windows.toList(), currentWorkspace) {
+        windows.filter { it.workspaceIndex == currentWorkspace }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -136,7 +147,7 @@ fun CinnamonPanel(
             }
         }
 
-        // Bottom Cinnamon Panel Bar
+        // Bottom Cinnamon Panel Bar (sleek dark like Linux Mint Cinnamon)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -151,38 +162,66 @@ fun CinnamonPanel(
                 modifier = Modifier
                     .height(34.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (isMenuOpen) MintColors.MintGreen.copy(alpha = 0.25f) else Color.Transparent)
+                    .background(if (isMenuOpen) MintColors.MintGreen.copy(alpha = 0.28f) else Color.Transparent)
                     .clickable { onToggleMenu() }
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MintLeafEmblem(size = 22.dp)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(5.dp))
                 Text(
                     text = "Menu",
-                    color = MintColors.TextPrimary,
+                    color = PanelTextLight,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
 
-            Spacer(Modifier.width(4.dp))
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(22.dp)
-                    .background(MintColors.Border)
-            )
-            Spacer(Modifier.width(4.dp))
+            // Show Desktop Button
+            PanelQuickIcon(Icons.Rounded.DesktopWindows, "Show Desktop") { onShowDesktop() }
 
-            // Quick Launch Icons (Nemo, Terminal, Mint Connect)
+            // Workspace Switcher (1 | 2)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xFF2D312D))
+                    .padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                listOf(0, 1).forEach { ws ->
+                    val activeWs = ws == currentWorkspace
+                    Box(
+                        modifier = Modifier
+                            .size(width = 20.dp, height = 22.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (activeWs) MintColors.MintGreen else Color.Transparent)
+                            .clickable { onSwitchWorkspace(ws) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${ws + 1}",
+                            color = if (activeWs) MintColors.OnAccent else PanelTextMuted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(4.dp))
+            Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color(0xFF474B47)))
+            Spacer(Modifier.width(2.dp))
+
+            // Quick Launch Icons
             PanelQuickIcon(Icons.Rounded.Folder, "Files") { onOpenWindow(WindowType.NEMO) }
             PanelQuickIcon(Icons.Rounded.Terminal, "Terminal") { onOpenWindow(WindowType.TERMINAL) }
+            PanelQuickIcon(Icons.Rounded.EditNote, "Xed") { onOpenWindow(WindowType.XED) }
+            PanelQuickIcon(Icons.Rounded.Public, "Browser") { onOpenWindow(WindowType.BROWSER) }
             PanelQuickIcon(Icons.Rounded.WifiTethering, "Mint Connect") { onOpenWindow(WindowType.MINT_CONNECT) }
 
             Spacer(Modifier.width(4.dp))
 
-            // Window List Tabs
+            // Window List Tabs (for current workspace)
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -190,12 +229,12 @@ fun CinnamonPanel(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                for (win in windows) {
+                for (win in workspaceWindows) {
                     val isActive = win.id == focusedWindowId && !win.isMinimized
                     Column(
                         modifier = Modifier
                             .height(34.dp)
-                            .widthIn(min = 72.dp, max = 140.dp)
+                            .widthIn(min = 66.dp, max = 132.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(
                                 if (isActive) Color(0xFF3B403B)
@@ -203,7 +242,7 @@ fun CinnamonPanel(
                                 else Color(0xFF2E312E)
                             )
                             .clickable { onWindowTabClick(win) }
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 7.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -211,7 +250,7 @@ fun CinnamonPanel(
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 text = win.title,
-                                color = if (win.isMinimized) MintColors.TextMuted else MintColors.TextPrimary,
+                                color = if (win.isMinimized) Color(0xFF8B928B) else PanelTextLight,
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -219,12 +258,7 @@ fun CinnamonPanel(
                         }
                         if (isActive) {
                             Spacer(Modifier.height(2.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.dp)
-                                    .background(MintColors.MintGreen)
-                            )
+                            Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(MintColors.MintGreen))
                         }
                     }
                 }
@@ -233,41 +267,39 @@ fun CinnamonPanel(
             // System Tray
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 modifier = Modifier.padding(start = 4.dp)
             ) {
                 if (connectState.isScreenSharing) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(MintColors.CloseRed.copy(alpha = 0.85f))
+                            .background(MintColors.CloseRed.copy(alpha = 0.9f))
                             .clickable { onStopScreenShare() }
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Cast, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Rounded.Cast, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(3.dp))
-                        Text("STOP", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("STOP", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                // Mint Connect Server Dot
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable { onOpenWindow(WindowType.MINT_CONNECT) }
-                        .padding(4.dp),
+                        .padding(3.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(9.dp)
+                            .size(8.dp)
                             .clip(CircleShape)
-                            .background(if (connectState.isServerRunning) MintColors.MintGreen else MintColors.TextMuted)
+                            .background(if (connectState.isServerRunning) MintColors.MintGreen else Color(0xFF7B827B))
                     )
                 }
 
-                // Wi-Fi Tray Icon
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
@@ -275,17 +307,16 @@ fun CinnamonPanel(
                         .clickable {
                             onSelectPopup(if (activePopup == TrayPopupType.WIFI) TrayPopupType.NONE else TrayPopupType.WIFI)
                         }
-                        .padding(5.dp)
+                        .padding(4.dp)
                 ) {
                     Icon(
                         imageVector = if (systemStatus.wifi.isConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
                         contentDescription = "Wi-Fi",
-                        tint = if (systemStatus.wifi.isConnected) MintColors.MintGreen else MintColors.TextSecondary,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (systemStatus.wifi.isConnected) MintColors.MintGreen else PanelTextMuted,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
-                // Audio / Mic Tray Icon
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
@@ -293,35 +324,26 @@ fun CinnamonPanel(
                         .clickable {
                             onSelectPopup(if (activePopup == TrayPopupType.AUDIO) TrayPopupType.NONE else TrayPopupType.AUDIO)
                         }
-                        .padding(5.dp)
+                        .padding(4.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.VolumeUp,
                         contentDescription = "Audio",
-                        tint = MintColors.TextPrimary,
-                        modifier = Modifier.size(18.dp)
+                        tint = PanelTextLight,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
-                // Battery Indicator
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = if (systemStatus.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
                         contentDescription = "Battery",
                         tint = if (systemStatus.batteryPercent <= 20 && !systemStatus.isCharging) MintColors.CloseRed else MintColors.MintGreen,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Text(
-                        text = "${systemStatus.batteryPercent}%",
-                        color = MintColors.TextSecondary,
-                        fontSize = 11.sp
-                    )
+                    Text("${systemStatus.batteryPercent}%", color = PanelTextMuted, fontSize = 10.sp)
                 }
 
-                // Clock & Date
                 Column(
                     horizontalAlignment = Alignment.End,
                     modifier = Modifier
@@ -330,10 +352,10 @@ fun CinnamonPanel(
                         .clickable {
                             onSelectPopup(if (activePopup == TrayPopupType.CALENDAR) TrayPopupType.NONE else TrayPopupType.CALENDAR)
                         }
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
                 ) {
-                    Text(timeText, color = MintColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(dateText, color = MintColors.TextSecondary, fontSize = 9.sp)
+                    Text(timeText, color = PanelTextLight, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(dateText, color = PanelTextMuted, fontSize = 9.sp)
                 }
             }
         }
@@ -348,12 +370,12 @@ private fun PanelQuickIcon(
 ) {
     Box(
         modifier = Modifier
-            .size(30.dp)
+            .size(28.dp)
             .clip(RoundedCornerShape(6.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = desc, tint = MintColors.TextSecondary, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = desc, tint = PanelTextMuted, modifier = Modifier.size(17.dp))
     }
 }
 
@@ -410,7 +432,7 @@ private fun WifiTrayPopup(
                 colors = ButtonDefaults.buttonColors(containerColor = MintColors.MintGreen),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Pair PC", color = Color(0xFF121A0A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Pair PC", color = MintColors.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -514,7 +536,7 @@ private fun CalendarTrayPopup() {
                         if (day > 0) {
                             Text(
                                 text = day.toString(),
-                                color = if (day == today) Color(0xFF111A0A) else MintColors.TextPrimary,
+                                color = if (day == today) MintColors.OnAccent else MintColors.TextPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal
                             )

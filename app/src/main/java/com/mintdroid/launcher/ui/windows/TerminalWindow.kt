@@ -56,16 +56,21 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class TerminalLine(val text: String, val color: Color = MintColors.TextPrimary)
+data class TerminalLine(val text: String, val color: Color)
 
 @Composable
 fun TerminalWindow(
     initialPath: String? = null,
-    installedApps: List<InstalledApp>
+    installedApps: List<InstalledApp>,
+    onOpenXed: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val accentColor = MintColors.MintGreen
+    val normalTextColor = Color(0xFFF0F2F0)
+    val subTextColor = Color(0xFFB5BCB5)
+    val errColor = MintColors.CloseRed
 
     var cwd by remember(initialPath) {
         val f = initialPath?.let { File(it) }
@@ -74,8 +79,8 @@ fun TerminalWindow(
     var commandInput by remember { mutableStateOf("") }
     val lines = remember {
         mutableStateListOf(
-            TerminalLine("MintDroid Cinnamon Terminal — Linux Mint 22 Edition", MintColors.MintGreen),
-            TerminalLine("Type 'help' for built-in commands or run shell utilities (ls, df, getprop, neofetch).", MintColors.TextSecondary)
+            TerminalLine("Linux Mint 22 (Wilma) ARM64 — MintDroid Cinnamon Terminal", accentColor),
+            TerminalLine("Arch: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"} | Type 'help' or 'neofetch'.", subTextColor)
         )
     }
 
@@ -85,7 +90,7 @@ fun TerminalWindow(
         }
     }
 
-    fun appendLine(text: String, color: Color = MintColors.TextPrimary) {
+    fun appendLine(text: String, color: Color = normalTextColor) {
         for (part in text.split('\n')) {
             lines.add(TerminalLine(part, color))
         }
@@ -94,7 +99,7 @@ fun TerminalWindow(
     fun executeCommand(raw: String) {
         val cmd = raw.trim()
         if (cmd.isEmpty()) return
-        lines.add(TerminalLine("mint@mintdroid:${cwd.name.ifEmpty { "/" }}$ $cmd", MintColors.MintGreen))
+        lines.add(TerminalLine("mint@arm64:${cwd.name.ifEmpty { "/" }}$ $cmd", accentColor))
 
         val parts = cmd.split(Regex("\\s+"))
         val head = parts[0]
@@ -104,26 +109,28 @@ fun TerminalWindow(
             "clear" -> lines.clear()
             "help" -> appendLine(
                 """
-                Built-in commands:
-                  neofetch        Show Linux Mint + Android system info
-                  pwd             Print current working directory
-                  cd <dir>        Change directory
-                  ls [dir]        List files
+                Built-in Linux Mint ARM commands:
+                  neofetch        Show Linux Mint 22 ARM64 + device specs
+                  uname [-a]      Print ARM64 kernel & architecture
+                  pwd / cd / ls   Navigate folders on /sdcard
+                  touch <file>    Create empty file
+                  edit <file>     Open file in Xed Text Editor
                   cat <file>      Print file contents
-                  mkdir <name>    Create directory
+                  mkdir / rm      Create or remove file/folder
                   ip              Show local Wi-Fi IP address
                   apps            List installed Android apps
-                  launch <pkg>    Launch Android app by package or name
-                  date            Show current date/time
+                  launch <name>   Launch Android app
                   clear           Clear terminal
-                Any other command runs via Android /system/bin/sh.
+                Other commands execute via Android /system/bin/sh.
                 """.trimIndent(),
-                MintColors.TextSecondary
+                subTextColor
             )
             "pwd" -> appendLine(cwd.absolutePath)
             "whoami" -> appendLine("mint")
             "date" -> appendLine(SimpleDateFormat("EEE MMM dd HH:mm:ss z yyyy", Locale.getDefault()).format(Date()))
-            "uname" -> appendLine("Linux mintdroid ${Build.VERSION.RELEASE} ${Build.SUPPORTED_ABIS.firstOrNull() ?: "aarch64"} Android")
+            "uname" -> appendLine(
+                "Linux mintdroid ${System.getProperty("os.version") ?: "6.1.0"}-mint-arm64 #1 SMP PREEMPT ${Build.SUPPORTED_ABIS.firstOrNull() ?: "aarch64"} GNU/Linux"
+            )
             "ip" -> appendLine("wlan0: ${SystemStatusManager.getLocalIpv4Address() ?: "disconnected"}")
             "cd" -> {
                 val target = when {
@@ -132,50 +139,63 @@ fun TerminalWindow(
                     arg.startsWith("/") -> File(arg)
                     else -> File(cwd, arg)
                 }
-                if (target.exists() && target.isDirectory) {
-                    cwd = target.canonicalFile
-                } else {
-                    appendLine("cd: no such directory: $arg", MintColors.CloseRed)
-                }
+                if (target.exists() && target.isDirectory) cwd = target.canonicalFile
+                else appendLine("cd: no such directory: $arg", errColor)
             }
             "ls" -> {
-                val target = if (arg.isEmpty()) cwd else File(if (arg.startsWith("/")) arg else "${cwd.absolutePath}/$arg")
+                val target = if (arg.isEmpty() || arg.startsWith("-")) cwd else File(if (arg.startsWith("/")) arg else "${cwd.absolutePath}/$arg")
                 val list = target.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
-                if (list == null) {
-                    appendLine("ls: cannot access '${target.absolutePath}'", MintColors.CloseRed)
-                } else {
-                    for (f in list) {
-                        appendLine(if (f.isDirectory) "${f.name}/" else f.name, if (f.isDirectory) MintColors.MintGreen else MintColors.TextPrimary)
-                    }
+                if (list == null) appendLine("ls: cannot access '${target.absolutePath}'", errColor)
+                else for (f in list) {
+                    appendLine(if (f.isDirectory) "${f.name}/" else f.name, if (f.isDirectory) accentColor else normalTextColor)
+                }
+            }
+            "touch" -> {
+                if (arg.isEmpty()) appendLine("touch: missing file operand", errColor)
+                else {
+                    val f = File(if (arg.startsWith("/")) arg else "${cwd.absolutePath}/$arg")
+                    runCatching { f.createNewFile(); appendLine("Created ${f.name}") }
+                        .onFailure { appendLine("touch: ${it.message}", errColor) }
+                }
+            }
+            "edit", "xed" -> {
+                val f = File(if (arg.startsWith("/")) arg else "${cwd.absolutePath}/$arg")
+                if (arg.isEmpty()) appendLine("edit: specify a filename", errColor)
+                else {
+                    runCatching { if (!f.exists()) f.createNewFile() }
+                    onOpenXed(f.absolutePath)
+                    appendLine("Opened ${f.name} in Xed Editor", accentColor)
                 }
             }
             "mkdir" -> {
-                if (arg.isEmpty()) appendLine("mkdir: missing operand", MintColors.CloseRed)
+                if (arg.isEmpty()) appendLine("mkdir: missing operand", errColor)
                 else {
                     val f = File(cwd, arg)
                     if (f.mkdirs()) appendLine("Created ${f.absolutePath}")
-                    else appendLine("mkdir: failed to create ${f.absolutePath}", MintColors.CloseRed)
+                    else appendLine("mkdir: failed to create ${f.absolutePath}", errColor)
                 }
+            }
+            "rm" -> {
+                val targetName = arg.removePrefix("-rf ").removePrefix("-r ").trim()
+                val f = File(if (targetName.startsWith("/")) targetName else "${cwd.absolutePath}/$targetName")
+                if (f.exists() && f.deleteRecursively()) appendLine("Removed ${f.name}")
+                else appendLine("rm: cannot remove '$targetName'", errColor)
             }
             "cat" -> {
                 val f = File(if (arg.startsWith("/")) arg else "${cwd.absolutePath}/$arg")
-                if (!f.exists() || !f.isFile) appendLine("cat: file not found: $arg", MintColors.CloseRed)
+                if (!f.exists() || !f.isFile) appendLine("cat: file not found: $arg", errColor)
                 else appendLine(runCatching { f.readText().take(4096) }.getOrElse { "Error: ${it.message}" })
             }
-            "apps" -> {
-                installedApps.take(40).forEach { app ->
-                    appendLine("${app.label.padEnd(24)} ${app.packageName}")
-                }
+            "apps" -> installedApps.take(40).forEach { app ->
+                appendLine("${app.label.padEnd(24)} ${app.packageName}")
             }
             "launch" -> {
                 val match = installedApps.firstOrNull {
                     it.packageName.equals(arg, ignoreCase = true) || it.label.contains(arg, ignoreCase = true)
                 }
                 if (match != null && AppRepository.launchApp(context, match.packageName)) {
-                    appendLine("Launched ${match.label} (${match.packageName})", MintColors.MintGreen)
-                } else {
-                    appendLine("App not found: $arg", MintColors.CloseRed)
-                }
+                    appendLine("Launched ${match.label} (${match.packageName})", accentColor)
+                } else appendLine("App not found: $arg", errColor)
             }
             "neofetch" -> {
                 val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
@@ -184,19 +204,20 @@ fun TerminalWindow(
                 val totalMb = memInfo.totalMem / (1024 * 1024)
                 val availMb = memInfo.availMem / (1024 * 1024)
                 val ip = SystemStatusManager.getLocalIpv4Address() ?: "offline"
+                val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
                 appendLine(
                     """
-                     MMMMMMMMMMMMMMMMMMMMMMMMM   mint@mintdroid
-                     MMMN   NMMMMMMMMMMMMMMMMM   --------------
-                     MMM     MMMMMMMMMMMMMMMMM   OS: MintDroid (Linux Mint Cinnamon UI)
+                     MMMMMMMMMMMMMMMMMMMMMMMMM   mint@arm64
+                     MMMN   NMMMMMMMMMMMMMMMMM   ----------
+                     MMM     MMMMMMMMMMMMMMMMM   OS: Linux Mint 22 (Wilma) ARM64
                      MMM   MMMMM    MMMM   MMM   Host: ${Build.MANUFACTURER} ${Build.MODEL}
-                     MMM   MMMM  MM  MM  M MMM   Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})
-                     MMM   MMMM  MM  MM  M MMM   Kernel: ${System.getProperty("os.version") ?: "Android Linux"}
-                     MMM   MMMM  MM  MM  M MMM   DE: Cinnamon Mobile
+                     MMM   MMMM  MM  MM  M MMM   Arch: $abi (Android ${Build.VERSION.RELEASE})
+                     MMM   MMMM  MM  MM  M MMM   Kernel: ${System.getProperty("os.version") ?: "Linux ARM"}
+                     MMM   MMMM  MM  MM  M MMM   DE: Cinnamon 6.2 Mobile
                      MMMN.  ...  ..  ..  .NMMM   Memory: ${totalMb - availMb} MiB / $totalMb MiB
                      MMMMMMMMMMMMMMMMMMMMMMMMM   Wi-Fi IP: $ip
                     """.trimIndent(),
-                    MintColors.MintGreen
+                    accentColor
                 )
             }
             else -> {
@@ -212,7 +233,7 @@ fun TerminalWindow(
                             out.ifBlank { "(exit ${proc.exitValue()})" }
                         }.getOrElse { "sh error: ${it.message}" }
                     }
-                    appendLine(result.take(4096), MintColors.TextSecondary)
+                    appendLine(result.take(4096), subTextColor)
                 }
             }
         }
@@ -224,12 +245,11 @@ fun TerminalWindow(
             .background(MintColors.TerminalBg)
             .padding(10.dp)
     ) {
-        // Quick shortcut chips
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf("neofetch", "ls", "ip", "apps", "clear").forEach { quick ->
+            listOf("neofetch", "uname -a", "ls", "ip", "apps", "clear").forEach { quick ->
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
@@ -237,23 +257,14 @@ fun TerminalWindow(
                         .clickable { executeCommand(quick) }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text(quick, color = MintColors.MintGreen, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    Text(quick, color = accentColor, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                 }
             }
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        ) {
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             items(lines) { line ->
-                Text(
-                    text = line.text,
-                    color = line.color,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    lineHeight = 16.sp
-                )
+                Text(line.text, color = line.color, fontSize = 12.sp, fontFamily = FontFamily.Monospace, lineHeight = 16.sp)
             }
         }
 
@@ -267,8 +278,8 @@ fun TerminalWindow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "mint@mintdroid:~$ ",
-                color = MintColors.MintGreen,
+                text = "mint@arm64:~$ ",
+                color = accentColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
@@ -277,12 +288,8 @@ fun TerminalWindow(
                 value = commandInput,
                 onValueChange = { commandInput = it },
                 singleLine = true,
-                textStyle = TextStyle(
-                    color = MintColors.TextPrimary,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace
-                ),
-                cursorBrush = SolidColor(MintColors.MintGreen),
+                textStyle = TextStyle(color = normalTextColor, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
+                cursorBrush = SolidColor(accentColor),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = {
                     executeCommand(commandInput)
@@ -293,7 +300,7 @@ fun TerminalWindow(
             Spacer(Modifier.width(6.dp))
             Text(
                 text = "RUN",
-                color = MintColors.MintGreen,
+                color = accentColor,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable {

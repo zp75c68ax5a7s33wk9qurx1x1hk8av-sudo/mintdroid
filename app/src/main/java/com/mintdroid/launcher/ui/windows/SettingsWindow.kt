@@ -17,18 +17,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,22 +47,33 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mintdroid.launcher.model.MintAccent
+import com.mintdroid.launcher.model.MintThemeMode
 import com.mintdroid.launcher.model.SystemStatusState
 import com.mintdroid.launcher.model.WallpaperStyle
 import com.mintdroid.launcher.ui.theme.MintColors
 
 @Composable
 fun SettingsWindow(
+    themeMode: MintThemeMode,
+    accent: MintAccent,
     currentWallpaper: WallpaperStyle,
     customWallpaperPath: String?,
+    lockPin: String,
+    showWelcomeAtStartup: Boolean,
     systemStatus: SystemStatusState,
+    onSelectThemeMode: (MintThemeMode) -> Unit,
+    onSelectAccent: (MintAccent) -> Unit,
     onSelectWallpaper: (WallpaperStyle) -> Unit,
     onClearCustomWallpaper: () -> Unit,
+    onUpdateLockPin: (String) -> Unit,
+    onToggleWelcomeAtStartup: (Boolean) -> Unit,
     onRequestRuntimePermissions: () -> Unit,
     onRequestStoragePermission: () -> Unit,
     onRefreshStatus: () -> Unit
 ) {
     val context = LocalContext.current
+    var pinDraft by remember(lockPin) { mutableStateOf(lockPin) }
 
     Column(
         modifier = Modifier
@@ -82,9 +103,9 @@ fun SettingsWindow(
             }
             Text(
                 text = if (systemStatus.isDefaultHome)
-                    "MintDroid is currently set as your system Home Screen."
+                    "MintDroid is active as your system Home Screen."
                 else
-                    "MintDroid is registered as a Home app (hidden from normal launcher). Select MintDroid in Android Home Settings to make it permanent.",
+                    "MintDroid is hidden from old launchers. Open Android Home Settings to set MintDroid as Default Home.",
                 color = MintColors.TextSecondary,
                 fontSize = 12.sp
             )
@@ -97,13 +118,102 @@ fun SettingsWindow(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MintColors.MintGreen)
                 ) {
-                    Text("Set as Home Screen", color = Color(0xFF101809), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Set as Home Screen", color = MintColors.OnAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Button(
                     onClick = onRefreshStatus,
                     colors = ButtonDefaults.buttonColors(containerColor = MintColors.WindowBg)
                 ) {
                     Text("Refresh", color = MintColors.TextPrimary, fontSize = 12.sp)
+                }
+            }
+        }
+
+        // Theme (Mint-Y Dark / Light & Accent Color)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MintColors.WindowSurface)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Palette, null, tint = MintColors.MintGreen)
+                Spacer(Modifier.width(8.dp))
+                Text("Mint-Y Theme & Accent Color", color = MintColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MintThemeMode.entries.forEach { mode ->
+                    val selected = mode == themeMode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) MintColors.MintGreen else MintColors.DesktopBg)
+                            .clickable { onSelectThemeMode(mode) }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            mode.displayName,
+                            color = if (selected) MintColors.OnAccent else MintColors.TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MintAccent.entries.forEach { item ->
+                    val selected = item == accent
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(item.color)
+                            .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else MintColors.Border, CircleShape)
+                            .clickable { onSelectAccent(item) }
+                    )
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Show Welcome Screen on startup", color = MintColors.TextSecondary, fontSize = 12.sp)
+                Switch(
+                    checked = showWelcomeAtStartup,
+                    onCheckedChange = onToggleWelcomeAtStartup,
+                    colors = SwitchDefaults.colors(checkedTrackColor = MintColors.MintGreenDark, checkedThumbColor = MintColors.MintGreen)
+                )
+            }
+        }
+
+        // Lock Screen PIN
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MintColors.WindowSurface)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Lock, null, tint = MintColors.MintGreen)
+                Spacer(Modifier.width(8.dp))
+                Text("Desktop Lock Screen PIN (Optional)", color = MintColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = pinDraft,
+                    onValueChange = { pinDraft = it.take(8) },
+                    placeholder = { Text("Leave empty for 1-tap unlock", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = { onUpdateLockPin(pinDraft.trim()) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MintColors.MintGreen)
+                ) {
+                    Text("Save", color = MintColors.OnAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
         }
@@ -132,7 +242,7 @@ fun SettingsWindow(
                     colors = ButtonDefaults.buttonColors(containerColor = MintColors.MintGreen),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Grant Camera/Mic/Wi-Fi", color = Color(0xFF101809), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text("Grant Camera/Mic/Wi-Fi", color = MintColors.OnAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 }
                 Button(
                     onClick = onRequestStoragePermission,

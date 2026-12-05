@@ -83,7 +83,7 @@ fun RecorderWindow(
                 onClick = onRequestMicPermission,
                 colors = ButtonDefaults.buttonColors(containerColor = MintColors.MintGreen)
             ) {
-                Text("Grant Microphone Permission", color = Color(0xFF101809), fontWeight = FontWeight.Bold)
+                Text("Grant Microphone Permission", color = MintColors.OnAccent, fontWeight = FontWeight.Bold)
             }
         }
         return

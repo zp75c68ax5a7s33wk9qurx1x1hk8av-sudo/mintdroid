@@ -37,16 +37,16 @@ jobs:
       - name: Build Debug & Release APKs
         run: gradle assembleDebug assembleRelease --stacktrace
 
-      - name: Upload Debug APK
+      - name: Upload Debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: MintDroid-debug-apk
+          name: MintDroid-debug-apks
           path: app/build/outputs/apk/debug/*.apk
 
-      - name: Upload Release APK
+      - name: Upload Release APKs (ARM64, ARMv7, Universal)
         uses: actions/upload-artifact@v4
         with:
-          name: MintDroid-release-apk
+          name: MintDroid-release-apks
           path: app/build/outputs/apk/release/*.apk
 
       - name: Publish GitHub Release on main push
@@ -54,13 +54,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-build
-          name: MintDroid Latest Build
+          name: MintDroid ARM Latest Build
           body: |
-            Automated Linux Mint Cinnamon Launcher APK build (`${{ github.sha }}`).
-            - **MintDroid-debug.apk** & **MintDroid-release.apk** attached below.
+            Automated **Linux Mint 22 Cinnamon (ARM)** Launcher APK build (`${{ github.sha }}`).
+            - `app-arm64-v8a-release.apk`: Tối ưu cho điện thoại ARM 64-bit (khuyên dùng)
+            - `app-armeabi-v7a-release.apk`: Dành cho thiết bị ARM 32-bit
+            - `app-universal-release.apk`: Tương thích mọi kiến trúc
           files: |
-            app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           overwrite_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

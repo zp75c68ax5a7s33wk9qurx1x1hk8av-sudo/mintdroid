@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,10 +25,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -72,6 +75,8 @@ fun CinnamonMenu(
     onOpenWindow: (WindowType) -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onTogglePinToDesktop: (InstalledApp) -> Unit,
+    onLockScreen: () -> Unit,
+    onOpenPowerDialog: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -83,10 +88,16 @@ fun CinnamonMenu(
         listOf(
             Triple("Nemo File Manager", WindowType.NEMO, AppCategory.MINT_APPS),
             Triple("Mint Terminal", WindowType.TERMINAL, AppCategory.MINT_APPS),
-            Triple("Mint Connect (Wi-Fi)", WindowType.MINT_CONNECT, AppCategory.MINT_APPS),
+            Triple("Xed Text Editor", WindowType.XED, AppCategory.ACCESSORIES),
+            Triple("Web Browser", WindowType.BROWSER, AppCategory.INTERNET),
+            Triple("Calculator", WindowType.CALCULATOR, AppCategory.ACCESSORIES),
+            Triple("System Monitor", WindowType.SYSTEM_MONITOR, AppCategory.SYSTEM),
+            Triple("Mint Connect (Wi-Fi)", WindowType.MINT_CONNECT, AppCategory.INTERNET),
             Triple("Mint Camera", WindowType.CAMERA, AppCategory.MULTIMEDIA),
             Triple("Sound Recorder", WindowType.RECORDER, AppCategory.MULTIMEDIA),
             Triple("Computer & Storage", WindowType.COMPUTER, AppCategory.SYSTEM),
+            Triple("Trash", WindowType.TRASH, AppCategory.SYSTEM),
+            Triple("Welcome Screen", WindowType.WELCOME, AppCategory.MINT_APPS),
             Triple("System Settings", WindowType.SETTINGS, AppCategory.SYSTEM)
         )
     }
@@ -118,8 +129,8 @@ fun CinnamonMenu(
     }
 
     BoxWithConstraints(modifier = modifier) {
-        val menuWidth = minOf(maxWidth - 16.dp, 540.dp)
-        val menuHeight = minOf(maxHeight - 16.dp, 470.dp)
+        val menuWidth = minOf(maxWidth - 16.dp, 560.dp)
+        val menuHeight = minOf(maxHeight - 16.dp, 490.dp)
 
         Column(
             modifier = Modifier
@@ -156,7 +167,7 @@ fun CinnamonMenu(
 
             // Main Cinnamon 3-Column Body
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                // Column 1: Favorites Quick Rail
+                // Column 1: Favorites & Session Power Rail
                 Column(
                     modifier = Modifier
                         .width(48.dp)
@@ -164,14 +175,16 @@ fun CinnamonMenu(
                         .background(MintColors.MenuSidebar)
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     RailButton(Icons.Rounded.Folder, "Files") { onOpenWindow(WindowType.NEMO); onDismiss() }
                     RailButton(Icons.Rounded.Terminal, "Terminal") { onOpenWindow(WindowType.TERMINAL); onDismiss() }
+                    RailButton(Icons.Rounded.EditNote, "Xed") { onOpenWindow(WindowType.XED); onDismiss() }
+                    RailButton(Icons.Rounded.Public, "Browser") { onOpenWindow(WindowType.BROWSER); onDismiss() }
+                    RailButton(Icons.Rounded.Calculate, "Calculator") { onOpenWindow(WindowType.CALCULATOR); onDismiss() }
+                    RailButton(Icons.Rounded.MonitorHeart, "System Monitor") { onOpenWindow(WindowType.SYSTEM_MONITOR); onDismiss() }
                     RailButton(Icons.Rounded.WifiTethering, "Mint Connect") { onOpenWindow(WindowType.MINT_CONNECT); onDismiss() }
                     RailButton(Icons.Rounded.CameraAlt, "Camera") { onOpenWindow(WindowType.CAMERA); onDismiss() }
-                    RailButton(Icons.Rounded.Mic, "Recorder") { onOpenWindow(WindowType.RECORDER); onDismiss() }
-                    RailButton(Icons.Rounded.Computer, "Computer") { onOpenWindow(WindowType.COMPUTER); onDismiss() }
                     Spacer(Modifier.weight(1f))
                     RailButton(Icons.Rounded.Settings, "Mint Settings") { onOpenWindow(WindowType.SETTINGS); onDismiss() }
                     RailButton(Icons.Rounded.SettingsApplications, "Android Settings") {
@@ -180,14 +193,19 @@ fun CinnamonMenu(
                         }
                         onDismiss()
                     }
+                    RailButton(Icons.Rounded.Lock, "Lock Screen") { onDismiss(); onLockScreen() }
+                    RailButton(Icons.Rounded.PowerSettingsNew, "Session / Power", MintColors.CloseRed) {
+                        onDismiss()
+                        onOpenPowerDialog()
+                    }
                 }
 
                 // Column 2: Categories
                 LazyColumn(
                     modifier = Modifier
-                        .width(if (menuWidth > 420.dp) 150.dp else 116.dp)
+                        .width(if (menuWidth > 420.dp) 148.dp else 112.dp)
                         .fillMaxHeight()
-                        .background(Color(0xFF242724))
+                        .background(MintColors.WindowSurface.copy(alpha = 0.55f))
                         .padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
@@ -203,7 +221,7 @@ fun CinnamonMenu(
                         ) {
                             Text(
                                 text = cat.title,
-                                color = if (selected) Color(0xFF101809) else MintColors.TextPrimary,
+                                color = if (selected) MintColors.OnAccent else MintColors.TextPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                 maxLines = 1,
@@ -313,14 +331,19 @@ fun CinnamonMenu(
 }
 
 @Composable
-private fun RailButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun RailButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color = MintColors.TextSecondary,
+    onClick: () -> Unit
+) {
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(32.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = label, tint = MintColors.TextSecondary, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
     }
 }

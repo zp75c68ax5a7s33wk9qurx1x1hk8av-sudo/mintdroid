@@ -31,8 +31,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
@@ -40,9 +42,14 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +92,10 @@ fun NemoWindow(
     hasStoragePermission: Boolean,
     onRequestStoragePermission: () -> Unit,
     onOpenImage: (String) -> Unit,
-    onOpenInTerminal: (String) -> Unit
+    onOpenTextFile: (String) -> Unit,
+    onOpenTrash: () -> Unit,
+    onOpenInTerminal: (String) -> Unit,
+    onSetWallpaper: (String) -> Unit
 ) {
     val context = LocalContext.current
     val homeDir = remember { Environment.getExternalStorageDirectory() }
@@ -95,10 +107,12 @@ fun NemoWindow(
     var isGridView by remember { mutableStateOf(true) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
+    var showNewFileDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<File?>(null) }
 
     val files = remember(currentDir, refreshTick, hasStoragePermission) {
         currentDir.listFiles()
+            ?.filter { it.name != ".MintTrash" }
             ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
             ?: emptyList()
     }
@@ -114,6 +128,9 @@ fun NemoWindow(
         )
     }
 
+    val textExts = remember { setOf("txt", "md", "json", "log", "sh", "py", "kt", "java", "xml", "yaml", "yml", "conf", "ini", "csv") }
+    val imgExts = remember { setOf("jpg", "jpeg", "png", "webp", "bmp", "gif") }
+
     fun navigateTo(dir: File) {
         if (dir.exists() && dir.isDirectory) {
             history.add(currentDir)
@@ -123,8 +140,12 @@ fun NemoWindow(
 
     fun openFile(file: File) {
         val ext = file.extension.lowercase()
-        if (ext in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif")) {
+        if (ext in imgExts) {
             onOpenImage(file.absolutePath)
+            return
+        }
+        if (ext in textExts) {
+            onOpenTextFile(file.absolutePath)
             return
         }
         runCatching {
@@ -158,7 +179,7 @@ fun NemoWindow(
                     colors = ButtonDefaults.buttonColors(containerColor = MintColors.MintGreen),
                     modifier = Modifier.height(28.dp)
                 ) {
-                    Text("Grant", color = Color(0xFF101809), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Grant", color = MintColors.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -173,9 +194,7 @@ fun NemoWindow(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             NemoToolBtn(Icons.Rounded.ArrowBack, "Back") {
-                if (history.isNotEmpty()) {
-                    currentDir = history.removeAt(history.lastIndex)
-                }
+                if (history.isNotEmpty()) currentDir = history.removeAt(history.lastIndex)
             }
             NemoToolBtn(Icons.Rounded.ArrowUpward, "Up") {
                 currentDir.parentFile?.let { if (it.canRead()) navigateTo(it) }
@@ -196,21 +215,19 @@ fun NemoWindow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            NemoToolBtn(Icons.Rounded.NoteAdd, "New File") { showNewFileDialog = true }
             NemoToolBtn(Icons.Rounded.CreateNewFolder, "New Folder") { showNewFolderDialog = true }
-            NemoToolBtn(if (isGridView) Icons.Rounded.ViewList else Icons.Rounded.GridView, "View") {
-                isGridView = !isGridView
-            }
+            NemoToolBtn(if (isGridView) Icons.Rounded.ViewList else Icons.Rounded.GridView, "View") { isGridView = !isGridView }
             NemoToolBtn(Icons.Rounded.Refresh, "Refresh") { refreshTick++ }
         }
 
-        // Sidebar + Content
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
             // Places Sidebar
             LazyColumn(
                 modifier = Modifier
                     .width(126.dp)
                     .fillMaxHeight()
-                    .background(Color(0xFF222522))
+                    .background(MintColors.MenuSidebar)
                     .padding(6.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
@@ -237,7 +254,21 @@ fun NemoWindow(
                     }
                 }
                 item {
-                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onOpenTrash() }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Delete, null, tint = MintColors.TextSecondary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("Trash", color = MintColors.TextPrimary, fontSize = 12.sp)
+                    }
+                }
+                item {
+                    Spacer(Modifier.height(6.dp))
                     TextButton(onClick = { onOpenInTerminal(currentDir.absolutePath) }) {
                         Text("Open Terminal", color = MintColors.MintGreen, fontSize = 11.sp)
                     }
@@ -285,9 +316,17 @@ fun NemoWindow(
                                     )
                                 }
                                 FileContextMenu(
+                                    file = file,
+                                    isImage = file.extension.lowercase() in imgExts,
                                     expanded = showMenu,
                                     onDismiss = { showMenu = false },
+                                    onOpenXed = { onOpenTextFile(file.absolutePath) },
+                                    onSetWallpaper = { onSetWallpaper(file.absolutePath) },
                                     onRename = { renameTarget = file },
+                                    onMoveToTrash = {
+                                        MintTrashManager.moveToTrash(file)
+                                        refreshTick++
+                                    },
                                     onDelete = {
                                         file.deleteRecursively()
                                         refreshTick++
@@ -329,9 +368,17 @@ fun NemoWindow(
                                     )
                                 }
                                 FileContextMenu(
+                                    file = file,
+                                    isImage = file.extension.lowercase() in imgExts,
                                     expanded = showMenu,
                                     onDismiss = { showMenu = false },
+                                    onOpenXed = { onOpenTextFile(file.absolutePath) },
+                                    onSetWallpaper = { onSetWallpaper(file.absolutePath) },
                                     onRename = { renameTarget = file },
+                                    onMoveToTrash = {
+                                        MintTrashManager.moveToTrash(file)
+                                        refreshTick++
+                                    },
                                     onDelete = {
                                         file.deleteRecursively()
                                         refreshTick++
@@ -350,9 +397,7 @@ fun NemoWindow(
         AlertDialog(
             onDismissRequest = { showNewFolderDialog = false },
             title = { Text("Create New Folder") },
-            text = {
-                OutlinedTextField(value = folderName, onValueChange = { folderName = it }, singleLine = true)
-            },
+            text = { OutlinedTextField(value = folderName, onValueChange = { folderName = it }, singleLine = true) },
             confirmButton = {
                 TextButton(onClick = {
                     val target = File(currentDir, folderName.trim())
@@ -361,9 +406,28 @@ fun NemoWindow(
                     refreshTick++
                 }) { Text("Create") }
             },
-            dismissButton = {
-                TextButton(onClick = { showNewFolderDialog = false }) { Text("Cancel") }
-            }
+            dismissButton = { TextButton(onClick = { showNewFolderDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showNewFileDialog) {
+        var fileName by remember { mutableStateOf("new_document.txt") }
+        AlertDialog(
+            onDismissRequest = { showNewFileDialog = false },
+            title = { Text("Create New File") },
+            text = { OutlinedTextField(value = fileName, onValueChange = { fileName = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = File(currentDir, fileName.trim())
+                    if (fileName.isNotBlank()) {
+                        runCatching { if (!target.exists()) target.createNewFile() }
+                        showNewFileDialog = false
+                        refreshTick++
+                        onOpenTextFile(target.absolutePath)
+                    }
+                }) { Text("Create & Edit") }
+            },
+            dismissButton = { TextButton(onClick = { showNewFileDialog = false }) { Text("Cancel") } }
         )
     }
 
@@ -382,23 +446,33 @@ fun NemoWindow(
                     renameTarget = null
                 }) { Text("Rename") }
             },
-            dismissButton = {
-                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
-            }
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
         )
     }
 }
 
 @Composable
 private fun FileContextMenu(
+    file: File,
+    isImage: Boolean,
     expanded: Boolean,
     onDismiss: () -> Unit,
+    onOpenXed: () -> Unit,
+    onSetWallpaper: () -> Unit,
     onRename: () -> Unit,
+    onMoveToTrash: () -> Unit,
     onDelete: () -> Unit
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (!file.isDirectory) {
+            DropdownMenuItem(text = { Text("Open in Xed Editor") }, onClick = { onDismiss(); onOpenXed() })
+        }
+        if (isImage) {
+            DropdownMenuItem(text = { Text("Set as Wallpaper") }, onClick = { onDismiss(); onSetWallpaper() })
+        }
         DropdownMenuItem(text = { Text("Rename") }, onClick = { onDismiss(); onRename() })
-        DropdownMenuItem(text = { Text("Delete", color = MintColors.CloseRed) }, onClick = { onDismiss(); onDelete() })
+        DropdownMenuItem(text = { Text("Move to Trash") }, onClick = { onDismiss(); onMoveToTrash() })
+        DropdownMenuItem(text = { Text("Delete Permanently", color = MintColors.CloseRed) }, onClick = { onDismiss(); onDelete() })
     }
 }
 
@@ -438,20 +512,88 @@ private fun formatSize(bytes: Long): String {
 }
 
 @Composable
-fun ImageViewerWindow(imagePath: String?) {
-    val bitmap = remember(imagePath) {
-        imagePath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+fun ImageViewerWindow(
+    imagePath: String?,
+    onSetWallpaper: (String) -> Unit
+) {
+    var currentPath by remember(imagePath) { mutableStateOf(imagePath) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var rotation by remember { mutableFloatStateOf(0f) }
+
+    val siblingImages = remember(currentPath) {
+        val f = currentPath?.let { File(it) }
+        val exts = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
+        f?.parentFile?.listFiles { item -> item.isFile && item.extension.lowercase() in exts }
+            ?.sortedBy { it.name.lowercase() }
+            ?: emptyList()
     }
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF121212)), contentAlignment = Alignment.Center) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = imagePath,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(12.dp)
-            )
-        } else {
-            Text("Unable to load image", color = MintColors.TextMuted)
+
+    val bitmap = remember(currentPath) {
+        currentPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF121212))) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MintColors.WindowSurface)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            NemoToolBtn(Icons.Rounded.ArrowBack, "Previous") {
+                val idx = siblingImages.indexOfFirst { it.absolutePath == currentPath }
+                if (idx > 0) {
+                    currentPath = siblingImages[idx - 1].absolutePath
+                    zoom = 1f; rotation = 0f
+                }
+            }
+            NemoToolBtn(Icons.Rounded.ArrowForward, "Next") {
+                val idx = siblingImages.indexOfFirst { it.absolutePath == currentPath }
+                if (idx in 0 until siblingImages.lastIndex) {
+                    currentPath = siblingImages[idx + 1].absolutePath
+                    zoom = 1f; rotation = 0f
+                }
+            }
+            NemoToolBtn(Icons.Rounded.ZoomOut, "Zoom Out") { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }
+            NemoToolBtn(Icons.Rounded.ZoomIn, "Zoom In") { zoom = (zoom + 0.25f).coerceAtMost(3.5f) }
+            NemoToolBtn(Icons.Rounded.RotateRight, "Rotate") { rotation = (rotation + 90f) % 360f }
+
+            Spacer(Modifier.weight(1f))
+            if (currentPath != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MintColors.MintGreen)
+                        .clickable { onSetWallpaper(currentPath!!) }
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Wallpaper, null, tint = MintColors.OnAccent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Set Wallpaper", color = MintColors.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = currentPath,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp)
+                        .graphicsLayer {
+                            scaleX = zoom
+                            scaleY = zoom
+                            rotationZ = rotation
+                        }
+                )
+            } else {
+                Text("Unable to load image", color = MintColors.TextMuted)
+            }
         }
     }
 }

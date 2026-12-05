@@ -85,7 +85,7 @@ fun CameraWindow(
                 onClick = onRequestCameraPermission,
                 colors = ButtonDefaults.buttonColors(containerColor = MintColors.MintGreen)
             ) {
-                Text("Grant Camera Permission", color = Color(0xFF101809), fontWeight = FontWeight.Bold)
+                Text("Grant Camera Permission", color = MintColors.OnAccent, fontWeight = FontWeight.Bold)
             }
         }
         return

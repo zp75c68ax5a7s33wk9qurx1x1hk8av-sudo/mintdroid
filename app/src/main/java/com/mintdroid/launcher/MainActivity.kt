@@ -25,6 +25,8 @@ import com.mintdroid.launcher.connect.MintConnectBus
 import com.mintdroid.launcher.connect.MintScreenShareService
 import com.mintdroid.launcher.connect.MintWifiServerService
 import com.mintdroid.launcher.model.InstalledApp
+import com.mintdroid.launcher.model.MintAccent
+import com.mintdroid.launcher.model.MintThemeMode
 import com.mintdroid.launcher.model.SystemStatusState
 import com.mintdroid.launcher.system.AppRepository
 import com.mintdroid.launcher.system.SystemStatusManager
@@ -36,6 +38,8 @@ class MainActivity : ComponentActivity() {
 
     private var installedApps by mutableStateOf<List<InstalledApp>>(emptyList())
     private var systemStatus by mutableStateOf(SystemStatusState())
+    private var themeMode by mutableStateOf(MintThemeMode.DARK)
+    private var accent by mutableStateOf(MintAccent.MINT_GREEN)
 
     private val multiPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -83,7 +87,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Home launchers stay on the desktop when Back is pressed
+        val prefs = getSharedPreferences("mintdroid_prefs", Context.MODE_PRIVATE)
+        val savedMode = prefs.getString("theme_mode", MintThemeMode.DARK.name)
+        val savedAccent = prefs.getString("theme_accent", MintAccent.MINT_GREEN.name)
+        themeMode = MintThemeMode.entries.firstOrNull { it.name == savedMode } ?: MintThemeMode.DARK
+        accent = MintAccent.entries.firstOrNull { it.name == savedAccent } ?: MintAccent.MINT_GREEN
+
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 // Keep user on Mint desktop
@@ -94,8 +103,18 @@ class MainActivity : ComponentActivity() {
         refreshSystemStatus()
 
         setContent {
-            MintDroidTheme {
+            MintDroidTheme(themeMode = themeMode, accent = accent) {
                 MintDesktopScreen(
+                    themeMode = themeMode,
+                    accent = accent,
+                    onSelectThemeMode = { mode ->
+                        themeMode = mode
+                        prefs.edit().putString("theme_mode", mode.name).apply()
+                    },
+                    onSelectAccent = { newAccent ->
+                        accent = newAccent
+                        prefs.edit().putString("theme_accent", newAccent.name).apply()
+                    },
                     installedApps = installedApps,
                     systemStatus = systemStatus,
                     onRefreshStatus = ::refreshSystemStatus,

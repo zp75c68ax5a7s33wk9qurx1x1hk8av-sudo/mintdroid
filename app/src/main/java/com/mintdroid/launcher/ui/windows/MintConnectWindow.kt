@@ -108,7 +108,7 @@ fun MintConnectWindow(
             ) {
                 Text(
                     text = if (connectState.isServerRunning) "Stop" else "Start",
-                    color = if (connectState.isServerRunning) Color.White else Color(0xFF101809),
+                    color = if (connectState.isServerRunning) Color.White else MintColors.OnAccent,
                     fontWeight = FontWeight.Bold
                 )
             }
